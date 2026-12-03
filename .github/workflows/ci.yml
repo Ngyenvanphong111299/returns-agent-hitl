@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "cursor/**"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-test-eval:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: "file:./test.db"
+      AGENT_MODE: offline
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install
+        run: npm ci --legacy-peer-deps
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: Database setup + seed
+        run: npm run db:setup
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit / integration tests
+        run: npm test
+
+      - name: Reseed before evals
+        run: npm run db:seed
+
+      - name: Offline evals
+        run: npm run eval:offline
+
+      - name: Production build
+        run: npm run build
