@@ -1,0 +1,103 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Product {
+  id          String   @id
+  sku         String   @unique
+  name        String
+  category    String
+  priceCents  Int
+  finalSale   Boolean  @default(false)
+  description String
+  createdAt   DateTime @default(now())
+  orderItems  OrderItem[]
+}
+
+model Customer {
+  id        String   @id
+  email     String   @unique
+  name      String
+  createdAt DateTime @default(now())
+  orders    Order[]
+}
+
+model Order {
+  id           String      @id
+  orderNumber  String      @unique
+  customerId   String
+  customer     Customer    @relation(fields: [customerId], references: [id])
+  status       String      @default("fulfilled")
+  placedAt     DateTime
+  shippedAt    DateTime?
+  deliveredAt  DateTime?
+  totalCents   Int
+  currency     String      @default("USD")
+  createdAt    DateTime    @default(now())
+  items        OrderItem[]
+  returnCases  ReturnCase[]
+}
+
+model OrderItem {
+  id         String  @id @default(cuid())
+  orderId    String
+  order      Order   @relation(fields: [orderId], references: [id])
+  productId  String
+  product    Product @relation(fields: [productId], references: [id])
+  quantity   Int
+  unitCents  Int
+  lineStatus String  @default("fulfilled")
+}
+
+model ReturnCase {
+  id                 String   @id @default(cuid())
+  caseNumber         String   @unique
+  orderId            String?
+  order              Order?   @relation(fields: [orderId], references: [id])
+  orderNumberInput   String
+  customerEmailInput String
+  customerNameInput  String?
+  itemSkuInput       String?
+  requestType        String
+  reasonCode         String
+  customerMessage    String
+  status             String   @default("pending_agent")
+  /// Agent decision: approve | reject | escalate
+  agentDecision      String?
+  agentReason        String?
+  draftReply         String?
+  /// Staff-edited reply (if edited)
+  finalReply         String?
+  staffDecision      String?
+  staffNote          String?
+  reviewedAt         DateTime?
+  reviewedBy         String?
+  /// Applied store mutation idempotency key
+  mutationId         String?  @unique
+  storeUpdated       Boolean  @default(false)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+  traces             AgentTrace[]
+}
+
+model AgentTrace {
+  id           String   @id @default(cuid())
+  caseId       String
+  case         ReturnCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  stepIndex    Int
+  kind         String
+  name         String?
+  inputJson    String?
+  outputJson   String?
+  error        String?
+  durationMs   Int?
+  attempt      Int      @default(1)
+  createdAt    DateTime @default(now())
+
+  @@index([caseId])
+}
