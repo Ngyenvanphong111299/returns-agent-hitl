@@ -39,15 +39,17 @@ flowchart TD
   A[Customer request form] --> B[API: create case]
   B --> C{Agent mode}
   C -->|offline| D[Deterministic policy engine]
-  C -->|gemini| E[Gemini function calling]
-  D --> F[Typed tools]
-  E --> F
-  F --> G[lookup_order / lookup_product / get_returns_policy / check_eligibility]
-  G --> H[Decision + draft reply]
-  H --> I[Staff approval queue]
-  I -->|approve / edit+approve| J[Idempotent store mutation]
-  I -->|reject| K[No store write]
-  H --> L[Per-case execution trace]
+  C -->|minimax| E[MiniMax OpenAI-compatible tools]
+  C -->|gemini| F[Gemini function calling]
+  D --> G[Typed tools]
+  E --> G
+  F --> G
+  G --> H[lookup_order / lookup_product / get_returns_policy / check_eligibility]
+  H --> I[Decision + draft reply]
+  I --> J[Staff approval queue]
+  J -->|approve / edit+approve| K[Idempotent store mutation]
+  J -->|reject| L[No store write]
+  I --> M[Per-case execution trace]
 ```
 
 ### Agent loop
@@ -75,7 +77,7 @@ sequenceDiagram
   end
 ```
 
-**Stack:** Next.js App Router (TypeScript) · Prisma + SQLite · Zod tool schemas · Google Gemini (optional) · Vitest · GitHub Actions.
+**Stack:** Next.js App Router (TypeScript) · Prisma + SQLite · Zod tool schemas · **MiniMax** (OpenAI-compatible, primary) · Google Gemini (optional) · Vitest · GitHub Actions.
 
 ---
 
@@ -88,6 +90,7 @@ sequenceDiagram
 | Prompt injection | Customer message scanned; injection / threat → **escalate**. Treated as untrusted data. |
 | Strict tools | Zod schemas; unknown tools rejected; max steps + timeout + retry/backoff. |
 | Offline mode | Deterministic engine for demos, CI, and evals — no API key required. |
+| Mode selection | `AGENT_MODE=minimax\|gemini\|offline`. If unset: **minimax** when `MINIMAX_API_KEY` is set, else **offline**. |
 
 Documented failure + fix: [`docs/FAILURE_TRACE.md`](docs/FAILURE_TRACE.md) (out-of-window damaged auto-approve bug removed).
 
@@ -106,8 +109,9 @@ Open [http://localhost:3000](http://localhost:3000) for the request form, `/staf
 
 **Env highlights** (see `.env.example`):
 
-- `AGENT_MODE=offline` (default) or `gemini`
-- `GEMINI_API_KEY` only when using Gemini (free tier)
+- `AGENT_MODE=minimax|gemini|offline` (if unset → minimax when key present, else offline)
+- `MINIMAX_API_KEY` (primary LLM) · optional `MINIMAX_MODEL` (default `MiniMax-M3.1-Flash`) · optional `MINIMAX_BASE_URL` (default `https://api.minimax.io/v1`)
+- `GEMINI_API_KEY` optional alternate
 - Never commit keys
 
 Useful scripts:
@@ -117,6 +121,7 @@ npm run lint
 npm run typecheck
 npm test
 npm run eval:offline
+npm run eval:minimax   # requires MINIMAX_API_KEY
 npm run build
 ```
 
@@ -125,6 +130,8 @@ Seeded demo orders include `VD-10041` (in-window), `VD-10043` (out-of-window), `
 ---
 
 ## Eval results (measured)
+
+### Offline (CI gate)
 
 | Field | Value |
 | --- | --- |
@@ -140,7 +147,34 @@ Raw report: [`evals/results/offline-2026-12-03.json`](evals/results/offline-2026
 
 Scenario coverage includes in-window, out-of-window, damaged, final-sale, missing order, email mismatch, high-value, ambiguous multi-item, short/ambiguous text, and multiple prompt-injection / threat variants.
 
-> Gemini live evals are optional and not reported here unless re-run with a key; this README never invents numbers.
+### MiniMax results: pending measured run
+
+> **Pending.** This environment does not hold `MINIMAX_API_KEY`. Numbers below will be filled only after a real measured run — **never invent accuracy / latency / tokens**.
+
+| Field | Value |
+| --- | --- |
+| Date | _pending_ |
+| Mode | `minimax` |
+| Model | _pending_ (default `MiniMax-M3.1-Flash`) |
+| Cases | 40 |
+| Decision accuracy | _pending measured run_ |
+| Escalation rate | _pending measured run_ |
+| Latency (avg / p95) | _pending measured run_ |
+| Token usage | _pending measured run_ |
+
+**Command for the owner (with key):**
+
+```bash
+export MINIMAX_API_KEY="your-key"
+# optional:
+# export MINIMAX_MODEL="MiniMax-M3.1-Flash"
+# export MINIMAX_BASE_URL="https://api.minimax.io/v1"
+npm run db:setup
+npm run eval:minimax
+# equivalent: npx tsx evals/run.ts --mode minimax --concurrency 1
+```
+
+Writes `evals/results/minimax-YYYY-MM-DD.json` with accuracy, escalation rate, latency, and token usage when the API returns it. Then paste measured fields into this section.
 
 ---
 
@@ -156,7 +190,7 @@ Scenario coverage includes in-window, out-of-window, damaged, final-sale, missin
 
 - Sandbox store only (SQLite). Vercel needs a hosted Postgres `DATABASE_URL` for persistence.  
 - Shopify adapter is interface-parity / stub for writes — wire a real returns workflow before production.  
-- Offline engine is deterministic; Gemini path can diverge and should be eval’d separately.  
+- Offline engine is deterministic; MiniMax/Gemini paths can diverge and must be eval’d separately with a key.  
 - No real payments, labels, or warehouse integration.
 
 ---
@@ -166,7 +200,8 @@ Scenario coverage includes in-window, out-of-window, damaged, final-sale, missin
 - Wire production Shopify Returns / Refund APIs behind `StoreApi`  
 - Photo-upload path for damaged claims  
 - Staff auth + role-based audit log  
-- Hill-climb Gemini prompts against the same scenario suite  
+- Run and publish measured MiniMax eval numbers (`npm run eval:minimax`)  
+- Hill-climb MiniMax prompts against the same scenario suite  
 - Multi-currency and partial-line refunds
 
 ---

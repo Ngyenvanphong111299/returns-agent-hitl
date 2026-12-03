@@ -56,7 +56,8 @@ export async function createAndRunCase(input: {
       reason: `Agent failed: ${message}`,
       draftReply:
         "Hi,\n\nThanks for contacting Veyra Dewlight. A teammate will review your request shortly.\n\nWarmly,\nVeyra Dewlight Returns",
-      mode: "offline",
+      mode: "offline" as const,
+      model: "error-fallback",
       steps: [
         {
           stepIndex: 1,

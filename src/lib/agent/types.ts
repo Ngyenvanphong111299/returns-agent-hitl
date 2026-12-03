@@ -1,5 +1,7 @@
 export type AgentDecision = "approve" | "reject" | "escalate";
 
+export type AgentMode = "minimax" | "gemini" | "offline";
+
 export type AgentRequest = {
   caseId: string;
   caseNumber: string;
@@ -12,13 +14,22 @@ export type AgentRequest = {
   customerMessage: string;
 };
 
+export type TokenUsage = {
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+};
+
 export type AgentResult = {
   decision: AgentDecision;
   reason: string;
   draftReply: string;
-  mode: "offline" | "gemini";
+  mode: AgentMode;
+  model?: string;
   steps: TraceStep[];
   timedOut: boolean;
+  latencyMs?: number;
+  usage?: TokenUsage;
   error?: string;
 };
 

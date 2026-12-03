@@ -11,6 +11,15 @@ beforeAll(async () => {
   if (count === 0) {
     throw new Error("Run npm run db:seed before tests");
   }
+  // Reset demo order that HITL tests mutate (safe for repeated local runs)
+  await prisma.order.updateMany({
+    where: { orderNumber: "VD-10041" },
+    data: { status: "delivered" },
+  });
+  await prisma.orderItem.updateMany({
+    where: { order: { orderNumber: "VD-10041" } },
+    data: { lineStatus: "fulfilled" },
+  });
 });
 
 afterAll(async () => {

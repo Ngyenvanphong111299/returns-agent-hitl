@@ -15,7 +15,9 @@
     "db:push": "prisma db push",
     "db:seed": "tsx prisma/seed.ts",
     "db:setup": "prisma db push && tsx prisma/seed.ts",
-    "eval:offline": "tsx evals/run.ts",
+    "eval:offline": "tsx evals/run.ts --mode offline",
+    "eval:minimax": "tsx evals/run.ts --mode minimax --concurrency 1",
+    "eval:gemini": "tsx evals/run.ts --mode gemini --concurrency 1",
     "ci": "npm run lint && npm run typecheck && npm run test && npm run eval:offline",
     "postinstall": "prisma generate"
   },
@@ -26,6 +28,7 @@
     "@google/generative-ai": "^0.24.1",
     "@prisma/client": "5.22.0",
     "next": "15.5.29",
+    "openai": "^7.69.0",
     "react": "19.1.0",
     "react-dom": "19.1.0",
     "zod": "^3.24.2"

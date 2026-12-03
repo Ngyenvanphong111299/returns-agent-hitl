@@ -49,10 +49,22 @@ ${BRAND.name} Returns`;
  * Uses the same typed tools as the Gemini path for parity in evals.
  */
 export async function runOfflineAgent(request: AgentRequest): Promise<AgentResult> {
+  const startedAt = Date.now();
   const steps: TraceStep[] = [];
   const tools = createAgentTools();
   const byName = Object.fromEntries(tools.map((t) => [t.name, t]));
   let stepIndex = 0;
+
+  const finish = (
+    partial: Omit<AgentResult, "mode" | "steps" | "timedOut" | "latencyMs" | "model">,
+  ): AgentResult => ({
+    ...partial,
+    mode: "offline",
+    model: "deterministic-policy-engine",
+    steps,
+    timedOut: false,
+    latencyMs: Date.now() - startedAt,
+  });
 
   async function callTool(name: string, input: unknown) {
     const started = Date.now();
@@ -120,7 +132,7 @@ export async function runOfflineAgent(request: AgentRequest): Promise<AgentResul
       name: "final",
       output: { decision, reason },
     });
-    return { decision, reason, draftReply: draft, mode: "offline", steps, timedOut: false };
+    return finish({ decision, reason, draftReply: draft });
   }
 
   await callTool("get_returns_policy", { topic: "full" });
@@ -145,7 +157,7 @@ export async function runOfflineAgent(request: AgentRequest): Promise<AgentResul
       name: "final",
       output: { decision, reason },
     });
-    return { decision, reason, draftReply: draft, mode: "offline", steps, timedOut: false };
+    return finish({ decision, reason, draftReply: draft });
   }
 
   const emailMatch =
@@ -168,7 +180,7 @@ export async function runOfflineAgent(request: AgentRequest): Promise<AgentResul
       name: "final",
       output: { decision, reason },
     });
-    return { decision, reason, draftReply: draft, mode: "offline", steps, timedOut: false };
+    return finish({ decision, reason, draftReply: draft });
   }
 
   let sku = request.itemSkuInput ?? undefined;
@@ -226,12 +238,5 @@ export async function runOfflineAgent(request: AgentRequest): Promise<AgentResul
     output: { decision, reason, eligibility },
   });
 
-  return {
-    decision,
-    reason,
-    draftReply: draft,
-    mode: "offline",
-    steps,
-    timedOut: false,
-  };
+  return finish({ decision, reason, draftReply: draft });
 }
