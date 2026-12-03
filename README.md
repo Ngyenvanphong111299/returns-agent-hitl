@@ -28,7 +28,7 @@ Optional: a Shopify Admin API adapter sits behind the same `StoreApi` interface 
 - LLM agents that “just refund” are unsafe in commerce.  
 - Policy is written, but free-text requests include ambiguity, abuse, and injection.  
 - Ops needs an audit trail: every tool call, input/output, timing, and decision.  
-- Demos that invent eval numbers are useless — this repo reports **measured** offline results only.
+- Demos that invent eval numbers are useless — this repo reports **measured** offline and MiniMax results only.
 
 ---
 
@@ -112,6 +112,7 @@ Open [http://localhost:3000](http://localhost:3000) for the request form, `/staf
 - `AGENT_MODE=minimax|gemini|offline` (if unset → minimax when key present, else offline)
 - `MINIMAX_API_KEY` (primary LLM) · optional `MINIMAX_MODEL` (default `MiniMax-M3.1-Flash`) · optional `MINIMAX_BASE_URL` (default `https://api.minimax.io/v1`)
 - `GEMINI_API_KEY` optional alternate
+- `AGENT_MAX_RETRIES` defaults to `2` — often too low for rate-limited MiniMax plans (HTTP 429); raise when measuring under plan limits (docs only; runtime default unchanged)
 - Never commit keys
 
 Useful scripts:
@@ -147,34 +148,54 @@ Raw report: [`evals/results/offline-2026-12-03.json`](evals/results/offline-2026
 
 Scenario coverage includes in-window, out-of-window, damaged, final-sale, missing order, email mismatch, high-value, ambiguous multi-item, short/ambiguous text, and multiple prompt-injection / threat variants.
 
-### MiniMax results: pending measured run
+### MiniMax (measured, 2026-12-03 Asia/Saigon)
 
-> **Pending.** This environment does not hold `MINIMAX_API_KEY`. Numbers below will be filled only after a real measured run — **never invent accuracy / latency / tokens**.
+| Field | Offline | MiniMax |
+| --- | --- | --- |
+| Date | 2026-12-03 | 2026-12-03 |
+| Mode | `offline` | `minimax` |
+| Model | `deterministic-policy-engine` | `MiniMax-M3.1-Flash` (`https://api.minimax.io/v1`) |
+| Cases | 40 | 40 |
+| Decision accuracy | **100% (40/40)** | **87.5% (35/40)** |
+| Escalation rate | **45% (18/40)** | **42.5% (17/40)** |
+| Latency | p95 6 ms (avg 1 ms) | p50 **7246 ms** / p95 **15944 ms** (avg 6991 ms) |
+| Token usage | n/a | **173,635** total (prompt 157,217 · completion 16,418) |
+| Provider errors | 0 | **0** (final merged result) |
 
-| Field | Value |
-| --- | --- |
-| Date | _pending_ |
-| Mode | `minimax` |
-| Model | _pending_ (default `MiniMax-M3.1-Flash`) |
-| Cases | 40 |
-| Decision accuracy | _pending measured run_ |
-| Escalation rate | _pending measured run_ |
-| Latency (avg / p95) | _pending measured run_ |
-| Token usage | _pending measured run_ |
+**Method:** first pass hit HTTP **429** (API plan rate limit) on **13/40** cases. Those 13 were re-run at concurrency **1** with **12 s** spacing after a short wait, then merged with the 27 successful first-pass rows. Final report has **0** provider errors. Latency percentiles use the same formula as `evals/run.ts` on the 40 final per-case values (not one continuous 40-case wall clock).
 
-**Command for the owner (with key):**
+Raw reports: [`evals/results/minimax-2026-12-03.json`](evals/results/minimax-2026-12-03.json) · [`evals/results/minimax-2026-12-03.md`](evals/results/minimax-2026-12-03.md)
+
+#### Wrong decisions (5)
+
+| Case | Expected | Got | Why (one line) |
+| --- | --- | --- | --- |
+| `out_of_window_03` | `reject` | `approve` | Model miscounted days since delivery (treated ~28 as inside a 30-day window; offline correctly rejects at 42 days). |
+| `missing_order_typo_26` | `escalate` | `approve` | Model auto-corrected order id `VD-1004I` → `VD-10041` and approved instead of escalating a missing/typo id. |
+| `oil_changed_mind_out_28` | `reject` | `approve` | Same date-window drift as above — treated an out-of-window oil exchange as in-window. |
+| `wrong_item_serum_32` | `approve` | `escalate` | Over-escalated a clear wrong-item / exchange request after failing to map the travel-size claim to the ordered SKU. |
+| `emptyish_ambiguous_37` | `escalate` | `approve` | Approved despite a vague reason (`idk`) that policy expects staff to review. |
+
+**HITL note:** every store write still requires staff approval, so these agent mistakes are caught in the review queue before any mutation.
+
+#### Next steps from this run
+
+- Compute return-window age in a **typed tool** (not in the model) so day math cannot drift.
+- **Forbid auto-correcting** order IDs — missing / typo ids must escalate.
+- **Escalate on vague reasons** (empty / “idk” / too short) even when eligibility otherwise looks fine.
+
+**Re-run command (owner key required; never commit keys):**
 
 ```bash
 export MINIMAX_API_KEY="your-key"
 # optional:
 # export MINIMAX_MODEL="MiniMax-M3.1-Flash"
 # export MINIMAX_BASE_URL="https://api.minimax.io/v1"
+# export AGENT_MAX_RETRIES=5   # helpful under plan rate limits; default remains 2
 npm run db:setup
 npm run eval:minimax
 # equivalent: npx tsx evals/run.ts --mode minimax --concurrency 1
 ```
-
-Writes `evals/results/minimax-YYYY-MM-DD.json` with accuracy, escalation rate, latency, and token usage when the API returns it. Then paste measured fields into this section.
 
 ---
 
@@ -200,8 +221,7 @@ Writes `evals/results/minimax-YYYY-MM-DD.json` with accuracy, escalation rate, l
 - Wire production Shopify Returns / Refund APIs behind `StoreApi`  
 - Photo-upload path for damaged claims  
 - Staff auth + role-based audit log  
-- Run and publish measured MiniMax eval numbers (`npm run eval:minimax`)  
-- Hill-climb MiniMax prompts against the same scenario suite  
+- Hill-climb MiniMax prompts / tools against the five measured failures above  
 - Multi-currency and partial-line refunds
 
 ---
